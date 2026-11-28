@@ -332,9 +332,9 @@ export function RichTextEditor({
   const sep = <span className="mx-1 h-5 w-px bg-zinc-200" />
 
   return (
-    <div className={cn('overflow-hidden rounded-xl border border-zinc-200 bg-white', disabled && 'opacity-70')}>
-      {/* ── Sticky toolbar ── */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b border-zinc-100 bg-zinc-50 p-2">
+    <div className={cn('rounded-xl border border-zinc-200 bg-white', disabled && 'opacity-70')}>
+      {/* ── Toolbar always visible — never scrolls ── */}
+      <div className="flex flex-wrap items-center gap-1 border-b border-zinc-100 bg-zinc-50 p-2 rounded-t-xl">
         <select
           aria-label="Style de texte"
           disabled={disabled}
@@ -395,17 +395,19 @@ export function RichTextEditor({
         onChange={(e) => handleFiles(e.target.files)}
       />
 
-      {/* ── Editable area ── */}
-      <div
-        ref={ref}
-        contentEditable={!disabled}
-        suppressContentEditableWarning
-        onInput={(e) => onChange(e.currentTarget.innerHTML)}
-        onBlur={rememberSelection}
-        onClick={handleEditorClick}
-        className="min-h-[220px] px-4 py-3 text-[15px] leading-relaxed text-zinc-800 outline-none focus:ring-4 focus:ring-violet-100 [&_h1]:my-3 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:my-2 [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:my-2 [&_h3]:text-xl [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_img]:rounded-xl [&_table]:w-full"
-        data-placeholder="Décris ton produit : bénéfices, usage, conseils…"
-      />
+      {/* ── Editable area — fixed height with internal scroll so toolbar never moves ── */}
+      <div className="h-[420px] overflow-y-auto">
+        <div
+          ref={ref}
+          contentEditable={!disabled}
+          suppressContentEditableWarning
+          onInput={(e) => onChange(e.currentTarget.innerHTML)}
+          onBlur={rememberSelection}
+          onClick={handleEditorClick}
+          className="min-h-full px-4 py-3 text-[15px] leading-relaxed text-zinc-800 outline-none focus:ring-4 focus:ring-violet-100 [&_h1]:my-3 [&_h1]:text-3xl [&_h1]:font-bold [&_h2]:my-2 [&_h2]:text-2xl [&_h2]:font-bold [&_h3]:my-2 [&_h3]:text-xl [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-6 [&_ol]:list-decimal [&_ol]:pl-6 [&_img]:rounded-xl [&_table]:w-full"
+          data-placeholder="Décris ton produit : bénéfices, usage, conseils…"
+        />
+      </div>
 
       {(busy || error) && (
         <div className="border-t border-zinc-100 px-4 py-2 text-xs">
