@@ -50,6 +50,18 @@ export default async function DashboardHome({
       supabase.from('store_members').select('user_id, roles(name, key)').eq('store_id', store.id),
     ])
 
+    // Visiteurs : aujourd'hui et sur la période
+    const [{ count: visitorsToday }, { count: visitorsPeriod }] = await Promise.all([
+      supabase.from('page_views').select('id', { count: 'exact', head: true })
+        .eq('store_id', store.id)
+        .gte('created_at', todayStart.toISOString())
+        .lte('created_at', todayEnd.toISOString()),
+      supabase.from('page_views').select('id', { count: 'exact', head: true })
+        .eq('store_id', store.id)
+        .gte('created_at', start.toISOString())
+        .lte('created_at', end.toISOString()),
+    ])
+
     // Contacts WhatsApp
     const { data: waContactsFetch } = await supabase
       .from('whatsapp_contacts')
@@ -172,6 +184,19 @@ export default async function DashboardHome({
         href: '/dashboard/products',
         sparkColor: '#f59e0b',
       },
+      {
+        label: 'Visiteurs aujourd\'hui',
+        value: String(visitorsToday ?? 0),
+        note: `${visitorsPeriod ?? 0} sur la période`,
+        sub: null,
+        icon: Globe2,
+        gradient: 'from-sky-500 to-blue-600',
+        iconBg: 'bg-sky-100 text-sky-700',
+        accent: 'text-sky-700',
+        border: 'border-sky-100',
+        href: '/dashboard/comptabilite',
+        sparkColor: '#0ea5e9',
+      },
     ]
 
     return (
@@ -196,7 +221,7 @@ export default async function DashboardHome({
         </div>
 
         {/* KPIs */}
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 mb-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5 mb-6">
           {kpis.map((kpi, i) => {
             const Icon = kpi.icon
             return (

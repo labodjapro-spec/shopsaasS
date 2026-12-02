@@ -53,7 +53,7 @@ export default async function ComptabilitePage({
   // Charger toutes les commandes de la période
   const { data: orders } = await supabase
     .from('orders')
-    .select('id, total, status, created_at, markets(currency)')
+    .select('id, total, status, created_at, lines, markets(currency)')
     .eq('store_id', store.id)
     .gte('created_at', start.toISOString())
     .lte('created_at', end.toISOString())
@@ -104,6 +104,23 @@ export default async function ComptabilitePage({
 
   // ── Top jours ──
   const topDays = [...dailyData].sort((a, b) => b.revenue - a.revenue).slice(0, 3)
+
+  // ── Ventes par produit ──
+  const productSalesMap = new Map<string, { name: string; qty: number; revenue: number }>()
+  for (const o of allOrders) {
+    if (!Array.isArray(o.lines)) continue
+    for (const line of o.lines) {
+      const name = line.title || line.product_title || 'Produit inconnu'
+      const qty = Number(line.quantity) || 1
+      const rev = (Number(line.price) || 0) * qty
+      const existing = productSalesMap.get(name) ?? { name, qty: 0, revenue: 0 }
+      existing.qty += qty
+      existing.revenue += rev
+      productSalesMap.set(name, existing)
+    }
+  }
+  const productSales = Array.from(productSalesMap.values()).sort((a, b) => b.revenue - a.revenue)
+  const totalProductRevenue = productSales.reduce((s, p) => s + p.revenue, 0)
 
   return (
     <div className="space-y-6">
@@ -240,7 +257,7 @@ export default async function ComptabilitePage({
         </div>
       </div>
 
-      {/* ── Top jours ── */}
+      {/* ── Meilleurs jours ── */}
       {topDays.length > 0 && (
         <div className="rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-hidden">
           <div className="px-6 py-4 border-b border-zinc-100">
@@ -268,6 +285,42 @@ export default async function ComptabilitePage({
                 <p className="text-sm font-black text-violet-700">{formatMoney(d.revenue, currency)}</p>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Ventes par produit ── */}
+      {productSales.length > 0 && (
+        <div className="rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-zinc-100">
+            <h2 className="font-bold text-zinc-900">Ventes par produit</h2>
+            <p className="text-xs text-zinc-400 mt-0.5">Chiffre d'affaires et quantités vendues par produit sur la période</p>
+          </div>
+          <div className="divide-y divide-zinc-50">
+            {productSales.map((p, i) => {
+              const pct = totalProductRevenue > 0 ? Math.round((p.revenue / totalProductRevenue) * 100) : 0
+              const colors = ['bg-violet-500', 'bg-emerald-500', 'bg-amber-500', 'bg-sky-500', 'bg-rose-500']
+              const barColor = colors[i % colors.length]
+              return (
+                <div key={p.name} className="px-6 py-4">
+                  <div className="flex items-center justify-between gap-3 mb-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-black text-white ${
+                        i === 0 ? 'bg-amber-400' : i === 1 ? 'bg-zinc-400' : i === 2 ? 'bg-orange-400' : 'bg-zinc-200 text-zinc-500'
+                      }`}>{i + 1}</div>
+                      <p className="text-sm font-semibold text-zinc-800 truncate">{p.name}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-sm font-black text-zinc-900">{formatMoney(p.revenue, currency)}</p>
+                      <p className="text-[11px] text-zinc-400">{p.qty} unité{p.qty > 1 ? 's' : ''} · {pct}%</p>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-zinc-100">
+                    <div className={`h-1.5 rounded-full ${barColor} transition-all`} style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

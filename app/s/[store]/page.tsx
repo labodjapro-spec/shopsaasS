@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import PublicPageRenderer from './PublicPageRenderer'
 import MetaPixelTracker from './p/[slug]/MetaPixelTracker'
+import { PageViewTracker } from '@/components/PageViewTracker'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { unstable_cache } from 'next/cache'
 
@@ -104,6 +105,7 @@ export default async function StorePublicPage({ params }: { params: Promise<{ st
             currency={selectedProduct?.currency || currency}
           />
         )}
+        <PageViewTracker storeId={parentStore.id} page={`/p/${slug}`} />
         <PublicPageRenderer data={builderJson} products={products} storeId={parentStore.id} pixelId={pixelId || null} />
       </>
     )
@@ -203,6 +205,7 @@ export default async function StorePublicPage({ params }: { params: Promise<{ st
           currency={selectedProduct?.currency || currency}
         />
       )}
+      <PageViewTracker storeId={store.id} page={`/${slug}`} />
       <PublicPageRenderer
         data={builderJson}
         products={products}
