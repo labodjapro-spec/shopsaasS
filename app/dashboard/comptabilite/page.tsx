@@ -7,6 +7,19 @@ import ComptaCharts from './ComptaCharts'
 import ComptaProductFilter from './ComptaProductFilter'
 import Link from 'next/link'
 
+const SOURCE_CONFIG: Record<string, { label: string; emoji: string; bg: string; bar: string }> = {
+  facebook:  { label: 'Facebook / Instagram', emoji: '📘', bg: 'bg-blue-50',    bar: 'bg-blue-500' },
+  tiktok:    { label: 'TikTok',               emoji: '🎵', bg: 'bg-zinc-900/5', bar: 'bg-zinc-800' },
+  google:    { label: 'Google',               emoji: '🔍', bg: 'bg-red-50',     bar: 'bg-red-500'  },
+  whatsapp:  { label: 'WhatsApp',             emoji: '💬', bg: 'bg-green-50',   bar: 'bg-green-500'},
+  youtube:   { label: 'YouTube',              emoji: '▶️',  bg: 'bg-red-50',     bar: 'bg-red-600'  },
+  twitter:   { label: 'Twitter / X',          emoji: '𝕏',  bg: 'bg-zinc-50',    bar: 'bg-zinc-700' },
+  snapchat:  { label: 'Snapchat',             emoji: '👻', bg: 'bg-yellow-50',  bar: 'bg-yellow-400'},
+  email:     { label: 'Email / Newsletter',   emoji: '📧', bg: 'bg-violet-50',  bar: 'bg-violet-500'},
+  direct:    { label: 'Direct / SMS / Copié', emoji: '🔗', bg: 'bg-zinc-50',    bar: 'bg-zinc-400' },
+  other:     { label: 'Autre site',           emoji: '🌐', bg: 'bg-zinc-50',    bar: 'bg-zinc-300' },
+}
+
 const STATUS_COLORS: Record<string, string> = {
   new:         '#8b5cf6',
   confirmed:   '#10b981',
@@ -59,6 +72,37 @@ export default async function ComptabilitePage({
     .order('title')
 
   const products = (productsList ?? []) as { id: string; title: string; images: string[] }[]
+
+  // ── Sources de trafic ──
+  const { data: pageViewsData } = await supabase
+    .from('page_views')
+    .select('source, utm_campaign')
+    .eq('store_id', store.id)
+    .gte('created_at', start.toISOString())
+    .lte('created_at', end.toISOString())
+
+  const pageViews = (pageViewsData ?? []) as { source: string; utm_campaign: string | null }[]
+  const totalVisits = pageViews.length
+
+  // Grouper par source
+  const sourceMap = new Map<string, number>()
+  for (const v of pageViews) {
+    const s = v.source ?? 'direct'
+    sourceMap.set(s, (sourceMap.get(s) ?? 0) + 1)
+  }
+  const sourceStats = Array.from(sourceMap.entries())
+    .map(([source, count]) => ({ source, count, pct: totalVisits > 0 ? Math.round((count / totalVisits) * 100) : 0 }))
+    .sort((a, b) => b.count - a.count)
+
+  // Grouper par campagne UTM (top 5)
+  const campaignMap = new Map<string, number>()
+  for (const v of pageViews) {
+    if (v.utm_campaign) campaignMap.set(v.utm_campaign, (campaignMap.get(v.utm_campaign) ?? 0) + 1)
+  }
+  const campaignStats = Array.from(campaignMap.entries())
+    .map(([name, count]) => ({ name, count, pct: totalVisits > 0 ? Math.round((count / totalVisits) * 100) : 0 }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 5)
 
   // ── Charger toutes les variantes pour résoudre variant_id → product title ──
   const { data: variantsList } = await supabase
@@ -336,6 +380,70 @@ export default async function ComptabilitePage({
 
       {/* ── Graphes ── */}
       <ComptaCharts dailyData={dailyData} byStatus={byStatus} currency={currency} />
+
+      {/* ── Sources de trafic ── */}
+      {totalVisits > 0 && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Par source */}
+          <div className="rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-hidden">
+            <div className="px-6 py-4 border-b border-zinc-100">
+              <h2 className="font-bold text-zinc-900">Sources de trafic</h2>
+              <p className="text-xs text-zinc-400 mt-0.5">{totalVisits} visite{totalVisits > 1 ? 's' : ''} sur la période</p>
+            </div>
+            <div className="divide-y divide-zinc-50">
+              {sourceStats.map(s => {
+                const cfg = SOURCE_CONFIG[s.source] ?? SOURCE_CONFIG.other
+                return (
+                  <div key={s.source} className="flex items-center gap-4 px-6 py-3">
+                    <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-lg ${cfg.bg}`}>
+                      {cfg.emoji}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="text-sm font-semibold text-zinc-800">{cfg.label}</p>
+                        <p className="text-sm font-black text-zinc-700">{s.count}</p>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-zinc-100">
+                        <div className={`h-1.5 rounded-full ${cfg.bar} transition-all`} style={{ width: `${s.pct}%` }} />
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs font-bold text-zinc-400 w-10 text-right">{s.pct}%</span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Par campagne UTM */}
+          {campaignStats.length > 0 && (
+            <div className="rounded-2xl border border-zinc-200 bg-white shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-zinc-100">
+                <h2 className="font-bold text-zinc-900">Campagnes publicitaires</h2>
+                <p className="text-xs text-zinc-400 mt-0.5">Top 5 campagnes par nombre de visites</p>
+              </div>
+              <div className="divide-y divide-zinc-50">
+                {campaignStats.map((c, i) => (
+                  <div key={c.name} className="flex items-center gap-4 px-6 py-3">
+                    <div className={`flex size-7 shrink-0 items-center justify-center rounded-lg text-xs font-black text-white ${
+                      i === 0 ? 'bg-amber-400' : i === 1 ? 'bg-zinc-400' : i === 2 ? 'bg-orange-400' : 'bg-zinc-200 text-zinc-500'
+                    }`}>{i + 1}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between mb-1">
+                        <p className="text-sm font-semibold text-zinc-800 truncate">{c.name}</p>
+                        <p className="text-sm font-black text-zinc-700 shrink-0 ml-2">{c.count}</p>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-zinc-100">
+                        <div className="h-1.5 rounded-full bg-violet-400 transition-all" style={{ width: `${c.pct}%` }} />
+                      </div>
+                    </div>
+                    <span className="shrink-0 text-xs font-bold text-zinc-400 w-10 text-right">{c.pct}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Commandes par statut ── */}
       <div>
