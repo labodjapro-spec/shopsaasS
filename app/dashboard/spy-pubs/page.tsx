@@ -315,11 +315,12 @@ function AdCard({
    IMPORT MODAL
 ───────────────────────────────────────────── */
 function ImportModal({
-  ad, onClose, router,
+  ad, onClose, router, storeId: passedStoreId,
 }: {
   ad: AdItem;
   onClose: () => void;
   router: ReturnType<typeof useRouter>;
+  storeId: string | null;
 }) {
   const [step, setStep] = useState<"choose" | "url_input" | "scraping" | "done">("choose");
   const [productId, setProductId] = useState<string | null>(null);
@@ -349,24 +350,12 @@ function ImportModal({
 
   const siteIsProductUrl = isProductUrl(ad.siteUrl);
 
-  async function getStoreId(): Promise<string | null> {
-    const supabase = createClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
-    const { data: memberships } = await supabase
-      .from("store_members")
-      .select("store_id")
-      .eq("user_id", user.id)
-      .limit(1);
-    return memberships?.[0]?.store_id || null;
-  }
-
   // Mode 1 : importer via la nouvelle route API (produit complet)
   async function doImportProduct(productUrl: string) {
     if (!productUrl) { toast.error("Saisissez l'URL de la page produit."); return; }
     setStep("scraping");
     try {
-      const storeId = await getStoreId();
+      const storeId = passedStoreId;
       if (!storeId) { toast.error("Aucun magasin actif trouvé."); setStep("choose"); return; }
 
       const res = await fetch("/api/products/import", {
@@ -392,11 +381,7 @@ function ImportModal({
     setStep("scraping");
     try {
       const supabase = createClient();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Non connecté");
-
-      const { data: memberships } = await supabase.from("store_members").select("store_id").eq("user_id", user.id).limit(1);
-      const storeId = memberships?.[0]?.store_id;
+      const storeId = passedStoreId;
       if (!storeId) throw new Error("Aucun magasin actif");
 
       const slug = `produit-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
@@ -807,6 +792,26 @@ function SpyPubsContent() {
   const [activeTerm, setActiveTerm] = useState(DEFAULT_KEYWORD);
   const [selectedAd, setSelectedAd] = useState<AdItem | null>(null);
   const [importAd, setImportAd] = useState<AdItem | null>(null);
+
+  // Store ID actif — récupéré une seule fois au montage pour garantir la cohérence avec le dashboard
+  const [activeStoreId, setActiveStoreId] = useState<string | null>(null);
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return;
+      // On prend le store sélectionné dans localStorage (ShopSaaS le persiste sous "shopsaas-current-store")
+      // Sinon on tombe sur le premier store_member trié par created_at
+      const saved = localStorage.getItem('shopsaas-current-store');
+      if (saved) { setActiveStoreId(saved); return; }
+      const { data } = await supabase
+        .from('store_members')
+        .select('store_id')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true })
+        .limit(1);
+      if (data?.[0]?.store_id) setActiveStoreId(data[0].store_id);
+    });
+  }, []);
 
   // Favoris (Supabase)
   const [favorites, setFavorites] = useState<AdItem[]>([]);
@@ -1314,6 +1319,7 @@ function SpyPubsContent() {
           ad={importAd}
           onClose={() => setImportAd(null)}
           router={router}
+          storeId={activeStoreId}
         />
       )}
     </div>
