@@ -2,11 +2,11 @@
 
 import { useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, FileImage, X } from 'lucide-react'
-import { createClient } from '@/lib/supabase/client'
+import { uploadFileClient } from '@/lib/r2/upload-client'
 
-const MAX_MB = 5
+const MAX_MB = 50
 
-/** Envoie les images dans Supabase Storage (bucket store-assets/<store_id>/...) */
+/** Envoie les images vers Cloudflare R2 */
 export function ImageUploader({
   storeId,
   folder,
@@ -30,7 +30,6 @@ export function ImageUploader({
     if (!files?.length) return
     setError(null)
     setUploading(true)
-    const supabase = createClient()
     const urls: string[] = []
     for (const file of Array.from(files).slice(0, max - images.length)) {
       if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) continue
@@ -40,12 +39,12 @@ export function ImageUploader({
       }
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
       const path = `${storeId}/${folder}/${crypto.randomUUID()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('store-assets').upload(path, file, { cacheControl: '31536000' })
-      if (upErr) {
-        setError('Envoi impossible. Vérifie tes droits.')
-        continue
+      try {
+        const url = await uploadFileClient(path, file)
+        urls.push(url)
+      } catch {
+        setError(`Envoi impossible pour ${file.name}.`)
       }
-      urls.push(supabase.storage.from('store-assets').getPublicUrl(path).data.publicUrl)
     }
     onChange([...images, ...urls])
     setUploading(false)
