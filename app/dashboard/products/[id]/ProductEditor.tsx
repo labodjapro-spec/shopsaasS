@@ -1,11 +1,11 @@
-'use client'
+﻿'use client'
 
 import { useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, ArrowRight, ImagePlus, Save, X } from 'lucide-react'
 import { RichTextEditor } from '@/components/RichTextEditor'
 import { Field, Input, Select, buttonClass } from '@/components/ui'
-import { createClient } from '@/lib/supabase/client'
+import { uploadFileClient } from '@/lib/r2/upload-client'
 import { saveSimpleProduct } from '../product-actions'
 
 export type EditorInitial = {
@@ -54,22 +54,21 @@ export function ProductEditor({
     if (!files?.length) return
     setUploading(true)
     setFeedback(null)
-    const supabase = createClient()
     const added: string[] = []
     for (const file of Array.from(files).slice(0, MAX_MEDIA - images.length)) {
       if (!file.type.startsWith('image/') && !file.type.startsWith('video/')) continue
       if (file.size > MAX_MB * 1024 * 1024) {
-        setFeedback({ ok: false, text: `${file.name} dépasse ${MAX_MB} Mo.` })
+        setFeedback({ ok: false, text: `${file.name} depasse ${MAX_MB} Mo.` })
         continue
       }
       const ext = file.name.split('.').pop()?.toLowerCase() || 'jpg'
       const path = `${storeId}/products/${productId}/${crypto.randomUUID()}.${ext}`
-      const { error } = await supabase.storage.from('store-assets').upload(path, file, { cacheControl: '31536000' })
-      if (error) {
-        setFeedback({ ok: false, text: 'Envoi impossible. Vérifie tes droits d’accès.' })
-        continue
+      try {
+        const url = await uploadFileClient(path, file)
+        added.push(url)
+      } catch {
+        setFeedback({ ok: false, text: `Envoi impossible pour ${file.name}.` })
       }
-      added.push(supabase.storage.from('store-assets').getPublicUrl(path).data.publicUrl)
     }
     setImages((prev) => [...prev, ...added])
     setUploading(false)

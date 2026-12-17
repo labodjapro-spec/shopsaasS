@@ -6,7 +6,7 @@ import {
   Italic, Link2, List, ListOrdered, Minus, Palette, Underline, Video,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { createClient } from '@/lib/supabase/client'
+import { uploadFileClient } from '@/lib/r2/upload-client'
 
 const COLORS = ['#111827', '#dc2626', '#2563eb', '#16a34a', '#7c3aed', '#db2777', '#b45309']
 const SIZES = [
@@ -251,7 +251,6 @@ export function RichTextEditor({
     if (!files?.length) return
     setError(null)
     setBusy(true)
-    const supabase = createClient()
     for (const file of Array.from(files)) {
       const isVideo = file.type.startsWith('video/')
       const isImage = file.type.startsWith('image/')
@@ -259,14 +258,15 @@ export function RichTextEditor({
       if (file.size > MAX_MB * 1024 * 1024) { setError(`${file.name} dépasse ${MAX_MB} Mo.`); continue }
       const ext  = file.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'jpg')
       const path = `${storeId}/${folder}/desc-${crypto.randomUUID()}.${ext}`
-      const { error: upErr } = await supabase.storage.from('store-assets').upload(path, file, { cacheControl: '31536000' })
-      const url = upErr
-        ? await readAsDataUrl(file)
-        : supabase.storage.from('store-assets').getPublicUrl(path).data.publicUrl
-      if (isVideo) {
-        insertHtml(`<p><video src="${url}" controls style="max-width:100%;border-radius:12px;margin:12px 0"></video></p>`)
-      } else {
-        insertHtml(`<p style="text-align:center"><img src="${url}" alt="" style="display:block;margin-left:auto;margin-right:auto;max-width:100%;height:auto;border-radius:12px;margin:12px 0" /></p>`)
+      try {
+        const url = await uploadFileClient(path, file)
+        if (isVideo) {
+          insertHtml(`<p><video src="${url}" controls style="max-width:100%;border-radius:12px;margin:12px 0"></video></p>`)
+        } else {
+          insertHtml(`<p style="text-align:center"><img src="${url}" alt="" style="display:block;margin-left:auto;margin-right:auto;max-width:100%;height:auto;border-radius:12px;margin:12px 0" /></p>`)
+        }
+      } catch {
+        setError(`Erreur lors de l'envoi de ${file.name}`)
       }
     }
     if (fileRef.current) fileRef.current.value = ''
